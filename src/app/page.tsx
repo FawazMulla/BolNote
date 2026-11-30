@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { NoteField, StructuredNote } from "@/lib/types";
 
-const exampleText = `Nurse: What brings you in today?\nPatient: Teen din se bukhar hai. Kal raat se halka dard bhi hai.\nNurse: Koi vomiting ya saans ki dikkat?\nPatient: Nahi, vomiting nahi hai. Sugar ki problem pehle batayi thi, BP ka pata nahi.\nNurse: Koi dawai ya allergy?\nPatient: Ghar par paracetamol li thi. Penicillin se allergy hai.`;
+const exampleText = `Namaste. Main OPD nurse hoon. Aaj aapko kis baat ki takleef hai?\nMujhe teen din se bukhar hai. Kal raat se halka sar dard aur badan dard bhi hai.\nBukhar ke saath thand, ulti, khansi, ya saans lene mein dikkat?\nRaat ko bukhar zyada lagta hai. Thand kabhi kabhi lagti hai. Ulti nahi, khansi nahi, aur saans lene mein dikkat nahi.\nPehle se koi health problem? Sugar ya BP?\nDoctor ne pehle kaha tha ki sugar badhi hui hai, lekin diabetes ka diagnosis mujhe nahi pata. BP ki purani reading yaad nahi.\nAaj ya kal koi dawa li? Koi medicine allergy?\nKal raat paracetamol ki ek tablet li thi. Penicillin se allergy hai, lekin exact reaction yaad nahi.\nBukhar teen din se, kal raat se sar aur badan dard, kabhi thand; ulti, khansi, saans lene ki dikkat nahi. Sugar badhne ka purana zikr hai, diagnosis clear nahi; BP record yaad nahi. Kal raat paracetamol li aur penicillin allergy reported. Kya ye sab sahi hai?\nHaan, ye sab sahi hai. Vitals aur physical examination abhi record nahi hue.`;
 
 const statusCopy: Record<string, string> = {
   "needs-review": "Review",
@@ -25,13 +25,18 @@ function Icon({ name, size = 18 }: { name: string; size?: number }) {
 
 function blankNote(): StructuredNote {
   return { capturedAt: new Date().toISOString(), wordCount: 0, languageSignals: [], fields: [
+    { id: "age", label: "Age / demographics", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
+    { id: "presenting", label: "Presenting concern", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
     { id: "fever", label: "Fever", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
     { id: "pain", label: "Pain", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
     { id: "timeline", label: "Onset / timeline", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
+    { id: "associated", label: "Associated symptoms", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
     { id: "sugar", label: "Sugar / glucose", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
     { id: "bp", label: "Blood pressure", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
     { id: "medications", label: "Medicines", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
     { id: "allergies", label: "Allergies", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
+    { id: "vitals", label: "Vitals", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
+    { id: "examination", label: "Examination", value: "Waiting for speech", evidence: "", state: "not-mentioned" },
   ] };
 }
 
@@ -107,7 +112,7 @@ export default function Home() {
     setElapsed(0);
     setTranscript(exampleText);
     setSummary(""); setSummaryMode(""); setSummaryReviewed(false); setSyntheticConfirmed(false);
-    setMessage("Synthetic Hinglish example loaded");
+    setMessage("Exact video-script conversation loaded");
   }
 
   function updateField(id: string, patch: Partial<NoteField>) {
@@ -117,7 +122,8 @@ export default function Home() {
 
   async function generateSummary() {
     if (!transcript.trim()) { setMessage("Add conversation text before summarizing"); return; }
-    if (llmConfigured && !syntheticConfirmed) { setSummaryMessage("Confirm the transcript is synthetic or approved de-identified demo text before sending it to Gemini."); return; }
+    if (!llmConfigured) { setSummaryMessage("Gemini API key required. Configure GEMINI_API_KEY on the server or in Render to generate the history."); return; }
+    if (!syntheticConfirmed) { setSummaryMessage("Confirm the transcript is synthetic or approved de-identified demo text before sending it to Gemini."); return; }
     setSummaryBusy(true); setSummaryMessage(""); setSummaryReviewed(false); setApproved(false);
     try {
       const response = await fetch("/api/summarize", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: transcript, syntheticConfirmed }) });
@@ -145,8 +151,8 @@ export default function Home() {
     </header>
 
     <section className="page-heading no-print">
-      <div><div className="eyebrow">ENCOUNTER WORKSPACE <span>•</span> OUTPATIENT DEPARTMENT</div><h1>Conversation to clinical history</h1><p>Stay with the patient. BolNote organizes the words that Wispr Flow types into this encounter.</p></div>
-      <button className="quiet-button" onClick={loadExample}><Icon name="spark" size={16}/> Load sample conversation</button>
+      <div><div className="eyebrow">ENCOUNTER WORKSPACE <span>•</span> OUTPATIENT DEPARTMENT</div><h1>Conversation to clinical history</h1><p>Wispr Flow supplies the conversation; the app drafts an OPD history. The sample button loads the exact video script.</p></div>
+      <button className="quiet-button" onClick={loadExample}><Icon name="spark" size={16}/> Load video-script conversation</button>
     </section>
 
     <section className="privacy-banner no-print"><Icon name="info" size={17}/><span><strong>Demo mode.</strong> Use synthetic content only. Do not enter identifiable patient information.</span><span className="privacy-right">No audio is recorded by BolNote</span></section>
@@ -174,9 +180,9 @@ export default function Home() {
         <div className="note-progress"><div><span>{approved ? "Review complete" : "Review the extracted fields"}</span><b>{completedCount}/{note.fields.length} confirmed</b></div><div className="progress-track"><i style={{ width: `${approved ? 100 : completedCount / note.fields.length * 100}%` }}/></div></div>
         <div className="draft-notice"><Icon name="spark" size={15}/><span>Generate a history draft, then check each source phrase before approval.</span></div>
         <section className="summary-card">
-          <div className="summary-top"><div><span className="summary-kicker">HISTORY SUMMARY</span><strong>{summaryMode === "gemini" ? "Gemini-generated draft" : summaryMode ? "Local rules summary" : "Summary not generated"}</strong></div><span className={`summary-mode ${summaryMode === "gemini" ? "summary-gemini" : ""}`}>{summaryMode === "gemini" ? "GEMINI API" : summaryMode ? "FALLBACK" : llmConfigured ? "GEMINI READY" : "NO KEY · LOCAL"}</span></div>
+          <div className="summary-top"><div><span className="summary-kicker">HISTORY SUMMARY</span><strong>{summaryMode === "gemini" ? "Gemini-generated draft" : "Summary not generated"}</strong></div><span className={`summary-mode ${summaryMode === "gemini" ? "summary-gemini" : ""}`}>{summaryMode === "gemini" ? "GEMINI API" : llmConfigured ? "GEMINI READY" : "AI KEY REQUIRED"}</span></div>
           {llmConfigured && <label className="synthetic-confirm"><input type="checkbox" checked={syntheticConfirmed} onChange={(event) => setSyntheticConfirmed(event.target.checked)}/> I confirm this is synthetic or approved de-identified demo text. It will be sent to Gemini.</label>}
-          {summary ? <textarea className="summary-text" value={summary} onChange={(event) => { setSummary(event.target.value); setSummaryReviewed(false); setApproved(false); }} aria-label="Editable history summary"/> : <p className="summary-placeholder">After the conversation, generate a concise history draft. Gemini is optional; local rules work when no API key is configured.</p>}
+          {summary ? <textarea className="summary-text" value={summary} onChange={(event) => { setSummary(event.target.value); setSummaryReviewed(false); setApproved(false); }} aria-label="Editable history summary"/> : <p className="summary-placeholder">After the conversation, Gemini turns the received text into a concise history draft. {llmConfigured ? "Confirm the synthetic demo text before sending it." : "A Gemini API key is required. Select Summarize conversation to see setup details."}</p>}
           <div className="summary-actions"><button className="summary-generate" onClick={() => void generateSummary()} disabled={!transcript.trim() || summaryBusy || (llmConfigured && !syntheticConfirmed)}><Icon name="spark" size={13}/>{summaryBusy ? "Summarizing…" : summary ? "Regenerate summary" : "Summarize conversation"}</button>{summary && <button className={`summary-confirm ${summaryReviewed ? "checked" : ""}`} onClick={() => { setSummaryReviewed(true); setApproved(false); }}><Icon name="check" size={12}/>{summaryReviewed ? "Summary reviewed" : "Mark summary reviewed"}</button>}</div>
           {summaryMessage && <p className="summary-message">{summaryMessage}</p>}
         </section>
